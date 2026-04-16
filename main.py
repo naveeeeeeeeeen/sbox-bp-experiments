@@ -1,3 +1,4 @@
+# main.py
 from multiprocessing import Pool
 import multiprocessing as mp
 import Change_Circuit_Formal
@@ -5,6 +6,7 @@ import Extract_XOR_information
 import Modification_Circuits
 import Optimizer_BPD
 import Optimizer_RNBP
+import Optimizer_Weight  # <-- 1. IMPORTED OUR NEW FILE
 import Write_Circuit
 import Code_spac_analysis
 import time
@@ -27,7 +29,6 @@ def Read_sizes(filename):
             continue
         if line.count('=') > 1:
             continue
-        # print(line)
         C, AB = line.split('=')
         all_Vars.add(C.replace('^', '').replace('&', '').replace('|', ''))
         if '&' in AB:
@@ -105,18 +106,50 @@ def optimizer_with_RNBP_for_modified_circuit(n, m, XORs, NLs, NOTs, filename, pc
     return 1
 
 
+# ---------------------------------------------------------------------
+# 2. ADDED OUR NEW WEIGHT ALGORITHM WRAPPERS
+# ---------------------------------------------------------------------
+def optimizer_with_Weight(n, m, XORs, NLs, NOTs, filename, pc_name, H):
+    st = time.time()
+    add_on_logname = f'_WEIGHT_{H}H_{pc_name}'
+    circuit, XORnum = Optimizer_Weight.Optimizer_with_Weight(
+        n, m, XORs, NLs, NOTs, log_filename=filename + add_on_logname, H=H)
+
+    add_on_name = f'_WEIGHT_{H}H_{XORnum}XORs_{pc_name}_{int(time.time()-st)}s'
+    Write_Circuit.Write_Circuit(filename, add_on_name, circuit)
+    print(f'Write {filename} (H = {H}) by using {XORnum}XORs in {pc_name} (time : {time.time()-st:.2f}s)')
+    return 1
+
+
+def optimizer_with_Weight_for_modified_circuit(n, m, XORs, NLs, NOTs, filename, pc_name, H):
+    st = time.time()
+    new_XORs, new_NLs, new_NOTs, _ = Modification_Circuits.Modify_circuits(
+        n, m, XORs, NLs, NOTs)
+
+    add_on_logname = f'_WEIGHT_{H}H_{pc_name}'
+    circuit, Optimizer_Weight.Optimizer_with_Weight(
+        n, m, new_XORs, new_NLs, new_NOTs, log_filename=filename + add_on_logname, H=H)
+
+    add_on_name = f'_WEIGHT_{H}H_{XORnum}XORs_{pc_name}_{int(time.time()-st)}s'
+    Write_Circuit.Write_Circuit(filename, add_on_name, circuit)
+    print(f'Write {filename} (H = {H}) by using {XORnum}XORs in {pc_name} (time : {time.time()-st:.2f}s)')
+    return 1
+# ---------------------------------------------------------------------
+
+
 if __name__ == '__main__':
     descript = "This is the tool to optimize S-box circuit."
-    # descript += "The main paper is 'A Framework for Generating S-Box Circuits with Boyer-Peralta Algorithm-Based Heuristics, and Its Applications to AES and Saturnin'\n"
-
     parser = argparse.ArgumentParser(description=descript)
 
     parser.add_argument(
         "-f", "--filename", help="Circuit to optimize (default 'AES10')", type=str, default='AES10')
     parser.add_argument(
         "-m", "--multi", help="The number of cores for multi threading (default 1)", type=int, default=1)
+    
+    # 3. UPDATED HELP TEXT TO INCLUDE 'WEIGHT'
     parser.add_argument(
-        "-a", "--algorithm", help="BP based algorithm to be incorporated (default 'RNBP')", type=str, default='RNBP')
+        "-a", "--algorithm", help="BP based algorithm to be incorporated (RNBP, BPD, WEIGHT)", type=str, default='RNBP')
+    
     parser.add_argument("-H", "-d", "--depth_limit",
                         help="The depth limit (default : 23)", type=int, default=23)
     parser.add_argument(
@@ -167,10 +200,15 @@ if __name__ == '__main__':
             multi_proc = 'a single core'
         else:
             multi_proc = f'{args.multi} multi cores'
+            
+        # 4. UPDATED BRANCHING LOGIC
         if args.algorithm == 'RNBP':
             algorithm = 'RNBP'
         elif args.algorithm == 'BPD':
             algorithm = f'BPD (H = {args.depth_limit})'
+        elif args.algorithm == 'WEIGHT':
+            algorithm = f'WEIGHT (H = {args.depth_limit})'
+            
         if args.random == True:
             modify = ' with randomly modificatons'
         elif args.random == False:
@@ -180,39 +218,44 @@ if __name__ == '__main__':
         Change_Circuit_Formal.circuit_formal(n, m, args.filename)
         XORs, NLs, NOTs = Extract_XOR_information.extract_XOR_NOTs(
             n, m, args.filename)
+            
         if args.multi == 1:
             if (args.algorithm == 'RNBP') and (args.random == False):
-                optimizer_with_RNBP(n, m, XORs, NLs, NOTs,
-                                    args.filename, 'single')
+                optimizer_with_RNBP(n, m, XORs, NLs, NOTs, args.filename, 'single')
             elif (args.algorithm == 'RNBP') and (args.random == True):
-                optimizer_with_RNBP_for_modified_circuit(
-                    n, m, XORs, NLs, NOTs, args.filename, 'single')
+                optimizer_with_RNBP_for_modified_circuit(n, m, XORs, NLs, NOTs, args.filename, 'single')
             elif (args.algorithm == 'BPD') and (args.random == False):
-                optimizer_with_BPD(n, m, XORs, NLs, NOTs,
-                                   args.filename, 'single', args.depth_limit)
+                optimizer_with_BPD(n, m, XORs, NLs, NOTs, args.filename, 'single', args.depth_limit)
             elif (args.algorithm == 'BPD') and (args.random == True):
-                optimizer_with_BPD_for_modified_circuit(
-                    n, m, XORs, NLs, NOTs, args.filename, 'single', args.depth_limit)
+                optimizer_with_BPD_for_modified_circuit(n, m, XORs, NLs, NOTs, args.filename, 'single', args.depth_limit)
+            # 5. NEW BRANCHES FOR WEIGHT
+            elif (args.algorithm == 'WEIGHT') and (args.random == False):
+                optimizer_with_Weight(n, m, XORs, NLs, NOTs, args.filename, 'single', args.depth_limit)
+            elif (args.algorithm == 'WEIGHT') and (args.random == True):
+                optimizer_with_Weight_for_modified_circuit(n, m, XORs, NLs, NOTs, args.filename, 'single', args.depth_limit)
+                
         elif args.multi > 1:
             p = Pool(args.multi)
             ret = [0]*args.multi
             if (args.algorithm == 'RNBP') and (args.random == False):
                 for pc_cnt in range(args.multi):
-                    ret[pc_cnt] = p.apply_async(optimizer_with_RNBP, [
-                                                n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}'])
+                    ret[pc_cnt] = p.apply_async(optimizer_with_RNBP, [n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}'])
             elif (args.algorithm == 'RNBP') and (args.random == True):
                 for pc_cnt in range(args.multi):
-                    ret[pc_cnt] = p.apply_async(optimizer_with_RNBP_for_modified_circuit, [
-                                                n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}'])
+                    ret[pc_cnt] = p.apply_async(optimizer_with_RNBP_for_modified_circuit, [n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}'])
             elif (args.algorithm == 'BPD') and (args.random == False):
                 for pc_cnt in range(args.multi):
-                    ret[pc_cnt] = p.apply_async(optimizer_with_BPD, [
-                                                n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}', args.depth_limit])
+                    ret[pc_cnt] = p.apply_async(optimizer_with_BPD, [n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}', args.depth_limit])
             elif (args.algorithm == 'BPD') and (args.random == True):
                 for pc_cnt in range(args.multi):
-                    ret[pc_cnt] = p.apply_async(optimizer_with_BPD_for_modified_circuit, [
-                                                n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}', args.depth_limit])
+                    ret[pc_cnt] = p.apply_async(optimizer_with_BPD_for_modified_circuit, [n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}', args.depth_limit])
+            # 6. NEW MULTIPROCESSING BRANCHES FOR WEIGHT
+            elif (args.algorithm == 'WEIGHT') and (args.random == False):
+                for pc_cnt in range(args.multi):
+                    ret[pc_cnt] = p.apply_async(optimizer_with_Weight, [n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}', args.depth_limit])
+            elif (args.algorithm == 'WEIGHT') and (args.random == True):
+                for pc_cnt in range(args.multi):
+                    ret[pc_cnt] = p.apply_async(optimizer_with_Weight_for_modified_circuit, [n, m, XORs, NLs, NOTs, args.filename, f'core{pc_cnt:02d}', args.depth_limit])
             [r.get() for r in ret]
             p.close()
             p.join()
-
